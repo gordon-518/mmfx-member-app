@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/channel/db";
 import { houseMarkdownToHtml } from "@/lib/channel/markdown";
-import { sendChannelText, sendChannelPhoto } from "@/lib/channel/sender";
+import { sendChannelText, sendChannelPhoto, sendChannelVideo, type SendResult } from "@/lib/channel/sender";
+import { isWithinPostingWindow } from "@/lib/channel/schedule";
 import type { ChannelPostRow } from "@/lib/channel/types";
 
 export const runtime = "nodejs";
+// Up to 5 sends a run, and a video by URL makes Telegram fetch 5-7 MB first.
+// A run killed mid-loop strands claimed rows in 'posting' for good.
+export const maxDuration = 60;
 
 const MAX_ATTEMPTS = 3;
 const CAPTION_LIMIT = 1024;
@@ -18,10 +22,30 @@ function buildButtons(row: ChannelPostRow): unknown | undefined {
   return row.button_set.map((b) => [{ text: b.text, url: `${base}/go/${b.slug}?p=${row.id}` }]);
 }
 
+// The post's media as a sender, or null for a text-only post. A feature video
+// wins over an image; the rotation only ever sets one of the two.
+function mediaSender(row: ChannelPostRow): ((caption: string, buttons: unknown) => Promise<SendResult>) | null {
+  if (row.video_url) {
+    const url = row.video_url;
+    return (caption, buttons) => sendChannelVideo(url, caption, { buttons });
+  }
+  if (row.image_url) {
+    const url = row.image_url;
+    return (caption, buttons) => sendChannelPhoto(url, caption, { buttons });
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   const auth = req.headers.get("authorization");
   if (!process.env.CHANNEL_CRON_SECRET || auth !== `Bearer ${process.env.CHANNEL_CRON_SECRET}`) {
     return NextResponse.json({ ok: false, reason: "unauthorized" }, { status: 401 });
+  }
+
+  // Overnight, nothing is claimed: queued posts keep waiting and go out from
+  // 08:00 SGT, oldest first.
+  if (!isWithinPostingWindow(new Date())) {
+    return NextResponse.json({ ok: true, processed: 0, held: "outside_posting_window" });
   }
 
   const db = adminDb();
@@ -50,24 +74,25 @@ export async function POST(req: Request) {
     if (row.link_url) html += `\n\n<a href="${row.link_url}">Full breakdown in the app →</a>`;
     const buttons = buildButtons(row);
 
+    const sendMedia = mediaSender(row);
     let send;
-    if (row.image_url) {
+    if (sendMedia) {
       if (html.length <= CAPTION_LIMIT) {
-        send = await sendChannelPhoto(row.image_url, html, { buttons });
+        send = await sendMedia(html, buttons);
       } else {
-        // Caption too long for one photo message: post the image, then the full
-        // text as a reply. Retry-safety: only the photo re-queues on failure. If
-        // the photo posts but the text remainder fails, we still mark the row
-        // posted (never re-queue) so a retry can't duplicate the photo — the
-        // remainder failure is recorded in detail instead.
-        const photo = await sendChannelPhoto(row.image_url, "", { buttons });
-        if (!photo.ok) {
-          send = photo;
+        // Caption too long for one media message: post the photo or video, then
+        // the full text as a reply. Retry-safety: only the media re-queues on
+        // failure. If the media posts but the text remainder fails, we still
+        // mark the row posted (never re-queue) so a retry can't duplicate the
+        // media — the remainder failure is recorded in detail instead.
+        const media = await sendMedia("", buttons);
+        if (!media.ok) {
+          send = media;
         } else {
-          const text = await sendChannelText(html, { replyTo: photo.messageId });
+          const text = await sendChannelText(html, { replyTo: media.messageId });
           send = {
             ok: true,
-            messageId: photo.messageId,
+            messageId: media.messageId,
             detail: text.ok ? "ok" : { textRemainderFailed: text.detail },
           };
         }

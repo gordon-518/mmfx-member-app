@@ -46,7 +46,7 @@ const get = async (p) => (await fetch(`${PROJ}/rest/v1/${p}`, { headers: H })).j
 const items = await get(`content_library?select=id,kind,body,button_set&status=eq.${status}&source=eq.${source}&order=created_at.asc&limit=${limit}`);
 if (!items.length) { console.log(`No "${status}" items to preview.`); process.exit(0); }
 
-const visuals = await get("visual_library?select=id,image_url,tag&status=eq.active&order=created_at.asc");
+const visuals = await get("visual_library?select=id,image_url,media_type,tag&status=eq.active&order=created_at.asc");
 console.log(`\nPreviewing ${items.length} "${status}" item(s) with ${visuals.length} visual(s) in rotation${DRY ? "  [DRY RUN]" : ""}\n`);
 
 // Mirror the production pairing in src/lib/channel/rotation.ts: prefer artwork
@@ -64,12 +64,20 @@ function matchVisual(slug) {
 }
 
 const stamp = Date.now();
+// A feature video (media_type 'video') goes out as video_url, like rotate-cta.
+function mediaFields(visual) {
+  if (!visual) return { image_url: null, video_url: null };
+  return visual.media_type === "video"
+    ? { image_url: null, video_url: visual.image_url }
+    : { image_url: visual.image_url, video_url: null };
+}
+
 const rows = items.map((it) => ({
   kind: "library",
   status: "queued",
   body: it.body,
   button_set: it.button_set,
-  image_url: matchVisual(it.button_set?.[0]?.slug ?? null)?.image_url ?? null,
+  ...mediaFields(matchVisual(it.button_set?.[0]?.slug ?? null)),
   source_id: it.id,
   dedupe_key: `preview:${it.id}:${stamp}`,
   // Stagger so the dispatcher (5/run) sends them in order across runs.

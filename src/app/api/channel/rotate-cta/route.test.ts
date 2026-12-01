@@ -95,4 +95,29 @@ describe("POST /api/channel/rotate-cta", () => {
     expect(await res.json()).toMatchObject({ posted: true, visual: "v-edu" });
     expect(db._inserts[0].image_url).toBe("https://img/edu.png");
   });
+
+  it("a video visual goes out as video_url, never as image_url", async () => {
+    const item = { id: "lib2", kind: "cta", body: "watch", status: "approved",
+      button_set: [{ text: "Course", slug: "course" }], last_posted_at: null, times_posted: 0 };
+    const vis = { id: "vsl1", image_url: "https://vid/course-4x5.mp4", media_type: "video",
+      tag: "course", status: "active", last_used_at: null, times_used: 0 };
+    const db = stubDb({ items: [item], eng: [], visuals: [vis] });
+    adminDbMock.mockReturnValue(db);
+
+    const res = await POST(req() as never);
+    expect(await res.json()).toMatchObject({ posted: true, visual: "vsl1" });
+    expect(db._inserts[0]).toMatchObject({ video_url: "https://vid/course-4x5.mp4", image_url: null });
+  });
+
+  it("an image visual leaves video_url empty", async () => {
+    const item = { id: "lib3", kind: "cta", body: "look", status: "approved",
+      button_set: [{ text: "News", slug: "news" }], last_posted_at: null, times_posted: 0 };
+    const vis = { id: "img1", image_url: "https://img/news.png", media_type: "image",
+      tag: "news", status: "active", last_used_at: null, times_used: 0 };
+    const db = stubDb({ items: [item], eng: [], visuals: [vis] });
+    adminDbMock.mockReturnValue(db);
+
+    await POST(req() as never);
+    expect(db._inserts[0]).toMatchObject({ image_url: "https://img/news.png", video_url: null });
+  });
 });

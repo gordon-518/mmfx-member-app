@@ -50,6 +50,23 @@ export function sendChannelPhoto(
   });
 }
 
+// Telegram fetches the file itself, which caps a video sent by URL at 20 MB.
+// The feature videos' 4:5 cuts are 5–7 MB.
+export function sendChannelVideo(
+  videoUrl: string,
+  htmlCaption: string,
+  opts: { buttons?: unknown } = {}
+): Promise<SendResult> {
+  return call("sendVideo", {
+    chat_id: process.env.CHANNEL_CHAT_ID,
+    video: videoUrl,
+    caption: htmlCaption,
+    parse_mode: "HTML",
+    supports_streaming: true,
+    ...(opts.buttons ? { reply_markup: { inline_keyboard: opts.buttons } } : {}),
+  });
+}
+
 export function editChannelCaption(messageId: number, html: string): Promise<SendResult> {
   return call("editMessageCaption", {
     chat_id: process.env.CHANNEL_CHAT_ID,

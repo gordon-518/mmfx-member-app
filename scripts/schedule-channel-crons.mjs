@@ -6,7 +6,8 @@
 //
 // Jobs:
 //   channel-dispatch      * * * * *              drain the post queue
-//   channel-rotate-cta    0 0,4,8,12,16,20 * * * post one library item (every 4h)
+//   channel-rotate-cta    0 0,4,8,12 * * *       post one library item at 08/12/16/20 SGT
+//                                                (cron is UTC; nothing overnight — Gordon, 1 Dec 2026)
 //   channel-replenish-cta 0 1 * * *              retire duds + draft new copy
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -31,7 +32,7 @@ if (!CHANNEL_CRON_SECRET) { console.error("✗ CHANNEL_CRON_SECRET missing from 
 
 const JOBS = [
   { name: "channel-dispatch", schedule: "* * * * *", path: "/api/channel/dispatch" },
-  { name: "channel-rotate-cta", schedule: "0 0,4,8,12,16,20 * * *", path: "/api/channel/rotate-cta" },
+  { name: "channel-rotate-cta", schedule: "0 0,4,8,12 * * *", path: "/api/channel/rotate-cta" },
   { name: "channel-replenish-cta", schedule: "0 1 * * *", path: "/api/channel/replenish-cta" },
 ];
 
