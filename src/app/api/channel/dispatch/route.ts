@@ -6,6 +6,9 @@ import { isWithinPostingWindow } from "@/lib/channel/schedule";
 import type { ChannelPostRow } from "@/lib/channel/types";
 
 export const runtime = "nodejs";
+// Up to 5 sends a run, and a video by URL makes Telegram fetch 5-7 MB first.
+// A run killed mid-loop strands claimed rows in 'posting' for good.
+export const maxDuration = 60;
 
 const MAX_ATTEMPTS = 3;
 const CAPTION_LIMIT = 1024;
