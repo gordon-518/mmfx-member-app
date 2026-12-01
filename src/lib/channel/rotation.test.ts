@@ -46,7 +46,7 @@ describe("pickNext", () => {
 });
 
 function visual(id: string, last: string | null, status: VisualItem["status"] = "active", tag: string | null = null): VisualItem {
-  return { id, image_url: `${id}.png`, tag, status, last_used_at: last, times_used: 0 };
+  return { id, image_url: `${id}.png`, media_type: "image", tag, status, last_used_at: last, times_used: 0 };
 }
 
 describe("pickVisual", () => {

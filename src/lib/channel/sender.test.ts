@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { sendChannelText, sendChannelPhoto, sendApproverDM } from "@/lib/channel/sender";
+import { sendChannelText, sendChannelPhoto, sendChannelVideo, sendApproverDM } from "@/lib/channel/sender";
 
 function okResponse(messageId = 42) {
   return new Response(JSON.stringify({ ok: true, result: { message_id: messageId } }), { status: 200 });
@@ -33,6 +33,22 @@ describe("channel sender", () => {
     const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
     expect(body.photo).toBe("https://img/x.png");
     expect(body.caption).toBe("cap");
+  });
+
+  it("sendChannelVideo passes video + caption + buttons and asks for streaming", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => okResponse(11));
+    vi.stubGlobal("fetch", fetchMock);
+    const buttons = [[{ text: "Go", url: "https://app/go/x" }]];
+    const res = await sendChannelVideo("https://vid/x-4x5.mp4", "cap", { buttons });
+    expect(res.messageId).toBe(11);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain("/botTESTTOKEN/sendVideo");
+    const body = JSON.parse((init as RequestInit).body as string);
+    expect(body.video).toBe("https://vid/x-4x5.mp4");
+    expect(body.caption).toBe("cap");
+    expect(body.parse_mode).toBe("HTML");
+    expect(body.supports_streaming).toBe(true);
+    expect(body.reply_markup.inline_keyboard[0][0].text).toBe("Go");
   });
 
   it("sendApproverDM targets the approver and includes the inline keyboard", async () => {

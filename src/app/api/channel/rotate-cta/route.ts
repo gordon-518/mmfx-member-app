@@ -40,9 +40,11 @@ export async function POST(req: Request) {
 
   const now = new Date().toISOString();
   const slot = now.slice(0, 13); // yyyy-mm-ddThh → one post per item per hour-slot max
+  const isVideo = visual?.media_type === "video";
   await db.from("channel_posts").insert({
     kind: "library", status: "queued", body: pick.body, button_set: pick.button_set,
-    image_url: visual?.image_url ?? null,
+    image_url: visual && !isVideo ? visual.image_url : null,
+    video_url: visual && isVideo ? visual.image_url : null,
     scheduled_for: now, dedupe_key: `library:${pick.id}:${slot}`, source_id: pick.id,
   });
   await db.from("content_library")

@@ -15,6 +15,8 @@ export interface ChannelPostRow {
   status: PostStatus;
   body: string;
   image_url: string | null;
+  /** A feature video (VSL) URL; when set, the post goes out as a video. */
+  video_url: string | null;
   link_url: string | null;
   scheduled_for: string;
   dedupe_key: string;
@@ -53,6 +55,8 @@ export interface VisualItem {
   image_url: string;
   /** Feature slug this artwork promotes ('indicators', 'course', …) or 'generic'. */
   tag: string | null;
+  /** 'video' rows are feature VSLs; image_url then holds the .mp4 URL. */
+  media_type: "image" | "video";
   status: "active" | "retired";
   last_used_at: string | null;
   times_used: number;
